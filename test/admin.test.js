@@ -397,3 +397,24 @@ test('expired Threads media covers use the original text artwork',async()=>{
     if(path!=='/series/expired-cover')assert.match(html,/class="series-art"/);
   }
 });
+
+test('home tags include only currently public prompts and series',async()=>{
+  const DB=database(),env=envFor(DB);
+  DB.prepare("INSERT INTO series(slug,title,status) VALUES('public','Public','published')").run();
+  DB.prepare("INSERT INTO series(slug,title,status) VALUES('private','Private','draft')").run();
+  DB.prepare("INSERT INTO days(series_id,slug,title,day_order) VALUES(1,'sun','Sun',0)").run();
+  DB.prepare("INSERT INTO days(series_id,slug,title,day_order) VALUES(2,'sun','Sun',0)").run();
+  DB.prepare("INSERT INTO tags(slug,name,category) VALUES('visible','公開タグ','genre')").run();
+  DB.prepare("INSERT INTO tags(slug,name,category) VALUES('draft','下書きタグ','genre')").run();
+  DB.prepare("INSERT INTO tags(slug,name,category) VALUES('future','予約タグ','genre')").run();
+  DB.prepare("INSERT INTO tags(slug,name,category) VALUES('private','非公開タグ','genre')").run();
+  const add=(day,tag,status,publishAt=null)=>{
+    const cut=DB.prepare('INSERT INTO prompts(day_id,slot,cut_number,title,positive_prompt,status,publish_at) VALUES(?,?,?,?,?,?,?)').bind(day,'morning',day===2?1:tag,`Cut ${tag}`,'prompt',status,publishAt).run().meta.last_row_id;
+    DB.prepare('INSERT INTO prompt_tags(prompt_id,tag_id) VALUES(?,?)').bind(cut,tag).run();
+  };
+  add(1,1,'published');add(1,2,'draft');add(1,3,'published','2099-01-01T00:00:00.000Z');add(2,4,'published');
+  const html=await (await worker.fetch(get('/'),env)).text();
+  assert.match(html,/>#公開タグ<\/a>/);
+  for(const name of ['下書きタグ','予約タグ','非公開タグ'])assert.doesNotMatch(html,new RegExp(name));
+});
+
