@@ -40,7 +40,7 @@ export default { async fetch(request, env) {
       const [series, recent, tags] = await Promise.all([
         env.DB.prepare(`SELECT * FROM series WHERE ${visible()} ORDER BY start_date DESC,id DESC LIMIT 6`).bind(now).all(),
         env.DB.prepare(`SELECT p.*,d.slug day_slug,s.slug series_slug,s.title series_title FROM prompts p JOIN days d ON d.id=p.day_id JOIN series s ON s.id=d.series_id WHERE ${visible('p')} AND ${visible('s')} ORDER BY p.created_at DESC,p.id DESC LIMIT 6`).bind(now,now).all(),
-        env.DB.prepare(`SELECT t.name,t.slug FROM tags t JOIN prompt_tags pt ON pt.tag_id=t.id JOIN prompts p ON p.id=pt.prompt_id JOIN days d ON d.id=p.day_id JOIN series s ON s.id=d.series_id WHERE ${visible('p')} AND ${visible('s')} GROUP BY t.id ORDER BY COUNT(*) DESC LIMIT 12`).bind(now,now).all()
+        env.DB.prepare(`SELECT t.name,t.slug FROM tags t WHERE EXISTS (SELECT 1 FROM prompt_tags pt JOIN prompts p ON p.id=pt.prompt_id JOIN days d ON d.id=p.day_id JOIN series s ON s.id=d.series_id WHERE pt.tag_id=t.id AND ${visible('p')} AND ${visible('s')}) ORDER BY t.id LIMIT 12`).bind(now,now).all()
       ]);
       const body = `<div class="eyebrow">ARTWORK × PROMPT × PROCESS</div><h1>一枚の絵、その設計まで。</h1><p class="intro">Threadsで公開しているAIイラストの完全版プロンプトと、構図・衣装・背景・光の考え方をまとめたアーカイブです。</p><h2>最新シリーズ</h2><div class="grid">${series.results.map(s=>`<a class="card" href="/series/${enc(s.slug)}">${seriesArt(s)}<div class="card-body"><small>${escapeHtml(s.start_date||'SERIES')}</small><h3>${escapeHtml(s.title)}</h3><span class="link">シリーズを見る ↗</span></div></a>`).join('')}</div>${series.results.length?'':empty('シリーズを準備中です。公開後、ここに表示されます。')}<h2>最近追加されたプロンプト</h2><div class="grid">${recent.results.map(p=>card({slug:p.series_slug,title:p.series_title},{slug:p.day_slug},p)).join('')}</div>${recent.results.length?'':empty('プロンプトを準備中です。')}<h2>タグから探す</h2>${tags.results.map(t=>`<a class="pill" href="/tags/${enc(t.slug)}">#${escapeHtml(t.name)}</a>`).join('')||empty('タグは準備中です。')}`;
       return page('トップ',body,request);
@@ -85,3 +85,4 @@ export default { async fetch(request, env) {
     return page(`${d.title} · ${label[slot]} | ${s.title}`,body,request,`${d.title}の${label[slot]}、${prompts.results.length}カットの完全版プロンプト。`);
   } catch (error) { console.error(error); return new Response('ページを表示できませんでした', { status: 500, headers: { 'content-type': 'text/plain; charset=utf-8' } }); }
 } };
+
